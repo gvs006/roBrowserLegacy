@@ -12,6 +12,7 @@ export function criarCanal({
 	cancelar = clearTimeout
 }) {
 	const telas = new Map();
+	const ouvintes = new Set();
 	const controle = [];
 	const fila = [];
 	let bits = 0,
@@ -20,6 +21,13 @@ export function criarCanal({
 		pronto = false;
 	let tela, pendente, timerEnvio, timerHello, timerEspera, timerRenovar;
 	let ultimo = -Infinity;
+
+	function mudarEstado(novoPronto, novoStaff) {
+		if (pronto === novoPronto && staff === novoStaff) return;
+		pronto = novoPronto;
+		staff = novoStaff;
+		for (const ouvir of ouvintes) ouvir({ pronto, staff });
+	}
 
 	function encerrarEspera() {
 		cancelar(timerEspera);
@@ -36,7 +44,8 @@ export function criarCanal({
 	}
 
 	function fimSessao() {
-		anunciado = pronto = staff = false;
+		anunciado = false;
+		mudarEstado(false, false);
 		cancelar(timerEnvio);
 		cancelar(timerHello);
 		controle.length = 0;
@@ -120,11 +129,11 @@ export function criarCanal({
 	function cutin({ imageName }) {
 		if (!imageName.startsWith('midgard:')) return false;
 		if (imageName === 'midgard:canal') {
-			staff = pronto = false;
+			mudarEstado(false, false);
 			anunciado = true;
 			anunciar();
 		}
-		if (imageName === 'midgard:staff') staff = true;
+		if (imageName === 'midgard:staff') mudarEstado(pronto, true);
 		return true;
 	}
 
@@ -156,7 +165,7 @@ export function criarCanal({
 		if (!anunciado || p.erro) return;
 		if (p.op === OP.HELLO) {
 			cancelar(timerHello);
-			pronto = true;
+			mudarEstado(true, staff);
 			enviarControle(codec.capacidades(bits));
 			return;
 		}
@@ -237,6 +246,10 @@ export function criarCanal({
 			return true;
 		},
 		ehStaff: () => staff,
+		aoMudarEstado(fn) {
+			ouvintes.add(fn);
+			return () => ouvintes.delete(fn);
+		},
 		pedir: nome =>
 			pronto ? enviarControle(codec.pedir(nome)) : { erro: 'Canal fechado: sem resposta do servidor ao HELLO.' },
 		fecharTela() {

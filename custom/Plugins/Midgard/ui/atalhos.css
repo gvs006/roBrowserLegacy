@@ -1,0 +1,62 @@
+:host {
+	position: fixed;
+	z-index: 50;
+	user-select: none;
+	font: 12px Tahoma, Arial, sans-serif;
+	color: #253854;
+}
+button {
+	font: inherit;
+	color: inherit;
+	border: 1px solid #637b9d;
+	border-radius: 5px;
+	background: linear-gradient(#fff, #d6e4f7);
+	box-shadow: inset 0 0 0 1px white, 0 1px 3px #14284755;
+	min-height: 26px;
+	padding: 3px 10px;
+	cursor: pointer;
+}
+:host > button {
+	touch-action: none;
+	cursor: grab;
+	font-weight: bold;
+}
+button:hover, button[aria-expanded="true"] {
+	background: linear-gradient(#e8f5ff, #a8cafa);
+}
+button:active {
+	background: #bdd4ef;
+}
+div, output {
+	position: absolute;
+	box-sizing: border-box;
+	width: max-content;
+	padding: 4px;
+	border: 1px solid #71849e;
+	border-radius: 6px;
+	background: #f4f7fc;
+	box-shadow: 0 2px 5px #14284755;
+	overflow: auto;
+	overscroll-behavior: contain;
+}
+div:not([hidden]) {
+	display: grid;
+	gap: 3px;
+}
+div button {
+	text-align: left;
+}
+output {
+	width: 200px;
+	overflow-wrap: anywhere;
+}
+output:empty {
+	display: none;
+}
+@media (pointer: coarse) {
+	button {
+		min-height: 44px;
+		min-width: 44px;
+		font-size: 14px;
+	}
+}

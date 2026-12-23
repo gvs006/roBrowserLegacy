@@ -5,6 +5,7 @@ import PACKET from 'Network/PacketStructure.js';
 import UIManager from 'UI/UIManager.js';
 import { criarCanal, instalarRede } from './canal.js';
 import { instalarLoja } from './loja.js';
+import { instalarAtalhos } from './ui/atalhos.js';
 import { registrarLeiloes } from './telas/leilao/leilao.js';
 import { registrarDoacao } from './telas/doacao/doacao.js';
 
@@ -17,6 +18,7 @@ export const canal = criarCanal({
 export default function Midgard() {
 	registrarDoacao(canal);
 	registrarLeiloes(canal);
+	instalarAtalhos(canal);
 	instalarRede(canal, Network, PacketLength, PACKET);
 	instalarLoja(Network, Configs.get('cashShopPreviewPatch', false));
 	document.addEventListener('visibilitychange', () => {
