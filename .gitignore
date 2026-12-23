@@ -8,6 +8,7 @@
 /src/Plugins/*/
 /index.html
 Config.local.js
+!/midgard/Config.local.js
 /package-lock.json
 /GrannyModelViewer.js
 /GrfViewer.js
@@ -31,3 +32,8 @@ Config.local.js
 # Custom overrides
 /custom/*
 !/custom/README.md
+!/custom/Plugins/
+/custom/Plugins/*
+!/custom/Plugins/PluginManager.js
+!/custom/Plugins/KeyToMove/
+!/custom/Plugins/Midgard/
