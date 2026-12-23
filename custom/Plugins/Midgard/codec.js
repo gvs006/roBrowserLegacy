@@ -1,5 +1,3 @@
-import { lerPedidos } from './telas/doacao/pix.js';
-
 export const ID = 0x0cf0;
 export const OP = {
 	HELLO: 1,
@@ -108,6 +106,7 @@ function ler(dados, fn) {
 		}
 		const leitor = {
 			u8: () => v.getUint8(pos++),
+			i16: () => v.getInt16(avancar(2), true),
 			u16: () => v.getUint16(avancar(2), true),
 			u32: () => v.getUint32(avancar(4), true),
 			i32: () => v.getInt32(avancar(4), true),
@@ -161,7 +160,7 @@ function banner(r) {
 	return { imagem, som, duracaoMs, titulo, subtitulo };
 }
 
-export function lerPacote(dados) {
+export function lerPacote(dados, leitores = {}) {
 	const cab = lerCabecalho(dados);
 	if (cab.erro) return cab;
 	const { corpo, ...p } = cab;
@@ -190,9 +189,11 @@ export function lerPacote(dados) {
 					n: r.u16(),
 					registros: r.resto()
 				};
-				if (lista.lista === 4 || lista.lista === 5) {
-					const pedidos = ler(lista.registros, leitor => lerPedidos(lista, leitor));
-					if (!pedidos.erro) return { ...lista, pedidos };
+				const lerLista = leitores[lista.lista];
+				if (lerLista) {
+					const campos = ler(lista.registros, leitor => lerLista(lista, leitor));
+					conferir(!campos.erro, campos.erro);
+					return { ...lista, ...campos };
 				}
 				conferir(!registrosInteiros(lista).erro || !registrosTexto(lista).erro, 'contagem da lista');
 				return lista;

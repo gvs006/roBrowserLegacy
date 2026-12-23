@@ -1,5 +1,5 @@
 import { criarJanela, elemento, botao } from '../../ui/janela.js';
-import { mensagem, numero, linkPermitido, desenharQR } from './pix.js';
+import { lerPedidos, mensagem, numero, linkPermitido, desenharQR } from './pix.js';
 import css from './doacao.css?raw';
 
 const ESTADO = 1,
@@ -133,6 +133,7 @@ export function registrarDoacao(canal) {
 		if (lista === 4) {
 			if (ultimo && ultimo.length === registros.length && ultimo.every((b, i) => b === registros[i])) return;
 			ultimo = registros.slice();
+			if (pedidos[0].status !== pedido?.status || pedidos[0].qr !== pedido?.qr) janela.status('');
 			pedido = { ...pedidos[0], fim: Date.now() + pedidos[0].segundos * 1000 };
 			cancelar = null;
 			historico = confirmar = false;
@@ -143,7 +144,9 @@ export function registrarDoacao(canal) {
 		}
 		if (!v) repetirEstado();
 	}
+	const lerLista = (p, r) => ({ pedidos: lerPedidos(p, r) });
 	canal.registrarTela('doacao', {
+		leitoresDeLista: { 4: lerLista, 5: lerLista },
 		renova: true,
 		acoesDeLeitura: [ESTADO, PEDIDO, MEUS],
 		abrir,

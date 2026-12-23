@@ -1,0 +1,101 @@
+:host {
+	width: 720px;
+}
+section {
+	height: min(560px, 100dvh);
+}
+.corpo {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+}
+main {
+	flex: 1 0 auto;
+	align-content: start;
+}
+.lotes {
+	overflow: auto;
+	max-height: min(260px, 38dvh);
+	overscroll-behavior: contain;
+	border: 1px solid #bac9dc;
+	border-radius: 4px;
+}
+.lote {
+	box-sizing: border-box;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	width: 100%;
+	min-height: 48px;
+	text-align: left;
+	padding: 6px 9px;
+	color: #243654;
+	background: white;
+	border: 0;
+	border-bottom: 1px solid #dae3ef;
+	font: inherit;
+	touch-action: pan-y;
+	-webkit-touch-callout: none;
+}
+.lote:nth-child(even) {
+	background: #f5f8fc;
+}
+.lote:hover,
+.lote[aria-pressed='true'] {
+	background: #dcecff;
+	box-shadow: inset 3px 0 #386cc4;
+}
+.icone {
+	flex: none;
+	width: 26px;
+	height: 26px;
+	background: #eef2f5 center no-repeat;
+	image-rendering: pixelated;
+	display: grid;
+	align-items: end;
+	justify-items: end;
+	color: #111;
+	font-weight: bold;
+	text-shadow:
+		1px 1px white,
+		-1px -1px white;
+}
+.nome {
+	flex: 1;
+	min-width: 0;
+}
+.lote strong {
+	display: block;
+}
+.preco {
+	text-align: right;
+	max-width: 45%;
+}
+.preco strong {
+	color: #174e99;
+}
+.rmt strong {
+	color: #167040;
+}
+.carteira {
+	background: #eef5ff;
+	padding: 6px 9px;
+	border-radius: 4px;
+	color: #174478;
+}
+.negativo {
+	color: #ac1414;
+}
+.linha input {
+	width: 10em;
+}
+select {
+	max-width: 100%;
+	padding: 3px;
+}
+@media (pointer: coarse) {
+	select {
+		min-height: 44px;
+		font-size: 16px;
+	}
+}

@@ -14,7 +14,7 @@ const u32=n=>[...u16(n),...u16(n>>>16)]
 const campo=s=>[...u16(s.length),...bytes(s)]
 const base=[...u32(123),...bytes('TESTE001'),0,...u32(10),...u32(10000)]
 function lista(id,n,dados){
-return lerPacote(Uint8Array.of(240,12,...u16(20+dados.length),1,32,0,0,42,0,0,0,id,0,0,0,1,0,...u16(n),...dados))
+return lerPacote(Uint8Array.of(240,12,...u16(20+dados.length),1,32,0,0,42,0,0,0,id,0,0,0,1,0,...u16(n),...dados),api.leitoresDeLista)
 }
 const detalhe=(status,codigo='',url='')=>lista(4,1,[...base,...u32(500),...u32(61),status,...campo(codigo),...campo(url)])
 const valores={valores:[1000,5,50,0,5,1111,-10,0,0,1,1,30,0,100,5,1900000000].map((n,i)=>[i+1,n])}
@@ -30,6 +30,11 @@ const campo=raiz.querySelectorAll('input')[i]
 campo.value=valor
 campo.dispatchEvent(new Event('input'))
 }
+// O jsdom não usa o cursor nem o renderizador WebGL carregados pela GUI.
+vi.mock('UI/GUI/GUIDeps.js', async importar => ({
+	...(await importar()),
+	ensureDeps: async () => {}
+}))
 beforeEach(()=>{
 // Sem o worker de arquivos do jogo no jsdom.
 vi.spyOn(Client,'loadFile').mockImplementation(()=>{})
@@ -64,6 +69,7 @@ api.aoLista(detalhe(0))
 api.aoValores(valores)
 expect(texto()).toContain('Gerando o Pix no Mercado Pago...')
 api.aoLista(detalhe(1,qr,host))
+expect(texto()).not.toContain('Gerando o Pix')
 expect(raiz.querySelector('canvas')).toBeTruthy()
 const abrir=vi.spyOn(window,'open').mockImplementation(()=>null)
 clicar('Abrir no Mercado Pago')

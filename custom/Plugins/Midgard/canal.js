@@ -167,8 +167,8 @@ export function criarCanal({
 		if (!metodo) return;
 		if (p.op === OP.LISTA && tela.api.aceitaLista && !tela.api.aceitaLista(p)) return;
 		const item = pendente;
-		// Como na DLL, uma lista ou atualização do token ativo também libera a espera.
-		if (!item?.renovar) {
+		// Cada tela pode restringir quais atualizações liberam a espera.
+		if (!item?.renovar && (!item || !tela.api.liberaEspera || tela.api.liberaEspera(p, item.id))) {
 			encerrarEspera();
 			if (p.status === 1) {
 				if (p.texto === 'ritmo' && item?.leitura && !item.repetida && p.seq === tela.seq) {
@@ -179,7 +179,7 @@ export function criarCanal({
 				fila.length = 0;
 			}
 		}
-		tela.api[metodo]?.(p);
+		tela.api[metodo]?.(item?.id ? { ...p, acao: item.id } : p);
 		processar();
 	}
 
@@ -193,11 +193,11 @@ export function criarCanal({
 		// Uma promoção pode disparar MEUS enquanto o Atualizar já tem essa leitura na fila.
 		if (
 			leitura &&
-			!textos.length &&
 			fila.some(
 				i =>
 					i.id === id &&
-					!i.textos.length &&
+					i.textos.length === textos.length &&
+					textos.every((t, j) => t === i.textos[j]) &&
 					i.inteiros.length === inteiros.length &&
 					inteiros.every((n, indice) => n === i.inteiros[indice])
 			)
@@ -227,6 +227,7 @@ export function criarCanal({
 				encerrarEspera();
 			renovar();
 		},
+		lerPacote: dados => codec.lerPacote(dados, tela?.api.leitoresDeLista),
 		registrarTela(nome, api) {
 			telas.set(nome, api);
 		},
@@ -252,7 +253,7 @@ export function instalarRede(canal, rede, tamanhos, packet) {
 	tamanhos.getPacketLength = id => (id === codec.ID ? -1 : tamanho(id));
 	function Mensagem(fp) {
 		const v = fp.view;
-		this.dados = codec.lerPacote(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
+		this.dados = canal.lerPacote(new Uint8Array(v.buffer, v.byteOffset, v.byteLength));
 	}
 	Mensagem.size = -1;
 	rede.registerPacket(codec.ID, Mensagem);
