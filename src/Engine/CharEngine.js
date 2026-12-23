@@ -28,6 +28,7 @@ import JoystickUI from 'UI/Components/JoystickUI/JoystickUI.js';
 import CharSelect from 'UI/Components/CharSelect/CharSelect.js';
 import CharCreate from 'UI/Components/CharCreate/CharCreate.js';
 import Player from 'Renderer/Entity/Player.js';
+import { resetSession as resetCashEmotionSession } from 'Engine/MapEngine/CashEmotion.js';
 
 // Load modules
 // Version Dependent UIs
@@ -77,7 +78,11 @@ class CharEngine {
 		// Connect to char server
 		const forceAddress = Configs.get('forceUseAddress');
 		const server_info = Configs.getServer();
-		const ip = forceAddress ? server_info.address : Network.utils.longToIP(server.ip);
+		const ip = forceAddress
+			? server_info.address
+			: typeof server.ip === 'string'
+				? server.ip
+				: Network.utils.longToIP(server.ip);
 		Network.connect(ip, server.port, success => {
 			// Fail to connect...
 			if (!success) {
@@ -116,6 +121,7 @@ class CharEngine {
 		Network.hookPacket(PACKET.HC.NOTIFY_ZONESVR, onReceiveMapInfo);
 		Network.hookPacket(PACKET.HC.NOTIFY_ZONESVR2, onReceiveMapInfo);
 		Network.hookPacket(PACKET.HC.ACCEPT_ENTER_NEO_UNION_HEADER, onConnectionAccepted);
+		Network.hookPacket(PACKET.HC.ACCEPT_ENTER_NEO_UNION_HEADER2, onConnectionAccepted);
 		Network.hookPacket(PACKET.HC.ACCEPT_ENTER_NEO_UNION_LIST, onCharacterListChunk);
 		Network.hookPacket(PACKET.HC.ACCEPT_ENTER_NEO_UNION_LIST2, onCharacterListChunk);
 		Network.hookPacket(PACKET.HC.NOTIFY_ACCESSIBLE_MAPNAME, onMapUnavailable);
@@ -813,28 +819,12 @@ function onCharListNotify(charListInfo) {
  *
  * @param {object} pkt - PACKET.HC.NOTIFY_ZONESVR
  */
-let retryCount = 0;
 function onReceiveMapInfo(pkt) {
-	if (!DB.isLoaded) {
-		if (!DB.startedLazyInit) {
-			DB.lazyInit();
-			DB.startedLazyInit = true;
-		}
-		retryCount++;
-		if (retryCount > 600) {
-			UIManager.showMessageBox('Failed loading databases, please restart the game', 'ok', () => {
-				CharEngine.reload();
-			});
-			retryCount = 0;
-			DB.startedLazyInit = false;
-			return;
-		}
-		setTimeout(() => onReceiveMapInfo(pkt), 100);
-		return;
-	}
-	DB.startedLazyInit = false;
-	retryCount = 0;
+	// Once, from the packet: a retry may run after the game moved on to another socket
+	Network.expectClose();
 	Session.GID = pkt.GID;
+	// a new character: none of the last one's emotion packs
+	resetCashEmotionSession();
 	MapEngine.init(pkt.addr.ip, pkt.addr.port, pkt.mapName);
 }
 

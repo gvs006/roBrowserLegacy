@@ -1,5 +1,16 @@
 # AGENTS.md — Database Subsystem (`src/DB/`)
 
+## Topological snapshot
+
+- `DBManager.js` — public facade and compatibility proxies.
+- `DBServices.js` — composition root for DB services and shared dependencies.
+- `Bootstrap/` — initialization lifecycle, progress tracking, and the load plan.
+- `Loaders/` — shared table readers, Lua runtime and alias handling.
+- `Items/`, `Skills/`, `Status/`, `Jobs/`, `Map/`, `Monsters/`, `Pets/`, `Effects/` — game metadata and behavior tables.
+- `*Const.js` files — stable numeric IDs and constants used across the client.
+- `docs/Encoding.md` and `docs/LuaModuleResolution.md` — text decoding and Lua-backed table rules.
+- `tests/db/` — regression tests for constants and mappings.
+
 Instructions for working on `DBManager.js` and game data tables (`Effects/`, `Items/`, `Jobs/`, `Map/`, `Monsters/`, `Pets/`, `Skills/`, `Status/`, `Emotions.js`, `TownInfo.js`).
 
 ## Mandatory Prerequisites
@@ -22,20 +33,22 @@ Instructions for working on `DBManager.js` and game data tables (`Effects/`, `It
 3. **Preserve Skill Tree Merging (`src/DB/Skills/SkillTreeMerge.js`):**
     - `SkillTreeMerge.js` merges client-supplied `skilltreeview.lub` layouts with the built-in `SkillTreeView.js` definitions (`resetSkillTree`, `keepBuiltInSkills`). Preserve fallback behavior when client files are missing or partial.
 4. **Known Incomplete Areas:**
-    - `src/DB/DBManager.js` contains legacy TODOs and incomplete mappings for newer kRO content; verify callers before altering existing lookup return types.
+    - The DB load plan and domain modules contain legacy TODOs and incomplete mappings for newer kRO content; verify callers before altering existing lookup return types.
 
 ---
 
 ## Subsystem Structure (`src/DB/`)
 
-- `DBManager.js` — Central database manager: loads text/CSV/XML/BSON/Lua tables (`MsgStringTable`, item tables, skill trees, palette probes, AI scripts) and exposes lookup helpers (`DB.getMessage()`, `DB.getItemInfo()`, `DB.formatMsgToHtml()`, `DB.INTERFACE_PATH`, etc.).
-- `Effects/` — `EffectConst.js`, `EffectTable.js`, `WeatherEffect.js`.
+- `DBManager.js` — Public facade exposing initialization, status and compatibility lookups (`DB.getMessage()`, `DB.getItemInfo()`, `DB.formatMsgToHtml()`, `DB.INTERFACE_PATH`, etc.). It owns legacy mutable static fields whose data-property descriptors are public compatibility contracts.
+- `DBServices.js` and `Bootstrap/` — Create the domain services, coordinate startup and register the version-dependent file loads.
+- `Loaders/` — Shared TXT, CSV, XML, BSON and Lua loading primitives; domain-specific parsing remains with the domain.
+- `Effects/` — `EffectConst.js`, `EffectTable.js`, `WeatherEffect.js`, `EndureEffect.js` (effect 11's rows, motion in `Renderer/Effects/EndureSim.js`), `ArrowShowerEffects.js` (Arrow Shower's arrows to the cells around the target), `SoulStrikeEffect.js` (effect 15's rows, motion in `Renderer/Effects/SoulStrikeSim.js`).
 - `Items/` — `EquipmentLocation.js`, `HatTable.js`, `ItemEffect.js`, `ItemRandomOptionTable.js`, `ItemTable.js`, `ItemType.js`, `RobeTable.js`, `ShieldTable.js`, `WeaponHitSoundTable.js`, `WeaponSoundTable.js`, `WeaponTable.js`, `WeaponTrailTable.js`, `WeaponType.js`, `WeaponTypeExpansion.js`.
 - `Jobs/` — `AllMountTable.js`, `BabyTable.js`, `HairIndexTable.js`, `JobConst.js`, `JobHitSoundTable.js`, `JobNameTable.js`, `JobPropertyTable.js`, `MountTable.js`, `PalNameTable.js`, `RankingTypes.js`, `WeaponAction.js`, `WeaponJobTable.js`.
-- `Map/` — `MapState.js`, `MapTable.js`, `WorldMap.js`.
+- `Map/` — `MapState.js`, `MapTable.js`, `PrivateAirship.js` (Private Airship start/end maps and payment items from `PrivateAirplane_True.lub`), `WorldMap.js`.
 - `Monsters/` — `AttackEffectTable.js`, `MonsterNameTable.js`, `MonsterTable.js`, `ShadowTable.js`.
 - `Pets/` — `PetAction.js`, `PetEmotionTable.js`, `PetFriendlyState.js`, `PetHungryState.js`, `PetIllustration.js`, `PetMessageConst.js`.
-- `Skills/` — `SkillAction.js`, `SkillConst.js`, `SkillEffect.js`, `SkillInfo.js`, `SkillTreeMerge.js`, `SkillTreeView.js`, `SkillUnit.js`, `SkillUnitConst.js`.
+- `Skills/` — `CastAuraRule.js` (which skills get the element cast aura; 4th-job skills play only their own `castAuraEffectId` / `beginCastEffectId`), `SkillAction.js`, `SkillConst.js`, `SkillEffect.js`, `SkillInfo.js`, `SkillMotionEffect.js` (the caster's motion effect per skill damage packet: which effect, and when the client skips it; played by `EffectManager.spamSkillMotion`), `SkillTreeMerge.js`, `SkillTreeView.js`, `SkillUnit.js`, `SkillUnitConst.js`.
 - `Status/` — `StatusConst.js`, `StatusEffectTable.js` (effects drawn on an actor while a status is on), `StatusInfo.js`, `StatusProperty.js`, `StatusState.js`.
 - `Emotions.js`, `EmotionsConst.js`, `TownInfo.js`.
 

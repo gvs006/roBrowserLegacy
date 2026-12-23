@@ -28,11 +28,13 @@ import Water from 'Renderer/Map/Water.js';
 import Models from 'Renderer/Map/Models.js';
 import AnimatedModels from 'Renderer/Map/AnimatedModels.js';
 import OccluderFade from 'Renderer/Map/OccluderFade.js';
+import { drawSortedAlphaQueue } from 'Renderer/Map/ModelAlpha.js';
 import GR2ModelRenderer from 'Renderer/GR2/GR2ModelRenderer.js';
 import Sounds from 'Renderer/Map/Sounds.js';
 import Effects from 'Renderer/Map/Effects.js';
 import SpriteRenderer from 'Renderer/SpriteRenderer.js';
 import EffectManager from 'Renderer/EffectManager.js';
+import RagEffectRenderer from 'Renderer/Effects/RagEffect/RagEffectRenderer.js';
 import SignboardManager from 'Renderer/SignboardManager.js';
 import ScreenEffectManager from 'Renderer/ScreenEffectManager.js';
 import Sky from 'Renderer/Effects/Sky.js';
@@ -52,12 +54,19 @@ import FXAA from 'Renderer/Effects/Shaders/FXAA.js';
 import Vibrance from 'Renderer/Effects/Shaders/Vibrance.js';
 import Cartoon from 'Renderer/Effects/Shaders/Cartoon.js';
 import Blind from 'Renderer/Effects/Shaders/Blind.js';
+import RainOverlay from 'Renderer/Effects/Shaders/RainOverlay.js';
+import RainLightning from 'Renderer/Effects/Shaders/RainLightning.js';
 
 import Upsampling from 'Renderer/Effects/Shaders/Upsampling.js';
 import WebGL from 'Utils/WebGL.js';
 import PerfProbe from 'Core/PerfProbe.js';
 
 const mat4 = glMatrix.mat4;
+
+/** The ground cursor's cell and whether it is drawn */
+const _gridCursor = { x: 0, y: 0, shown: false };
+/** This frame's model alpha queue (ModelAlpha.drawSortedAlphaQueue), reused */
+const _alphaQueue = [];
 const _pos = new Uint16Array(2);
 
 /**
@@ -138,7 +147,8 @@ class MapRenderer {
 		far: 30,
 		near: 180,
 		factor: 1.0,
-		color: new Float32Array([1, 1, 1])
+		color: new Float32Array([1, 1, 1]),
+		alpha: 0
 	};
 
 	/**
@@ -217,6 +227,7 @@ class MapRenderer {
 			Thread.hook('MAP_ANIMATED_MODEL', afterFade(loadEvent(onAnimatedModelComplete)));
 
 			// Start Loading
+			Thread.send('CLIENT_FILES_ALIAS', DB.mapalias);
 			MapRenderer._loadRequest = Thread.send('LOAD_MAP', filename, afterFade(loadStep(loadId, onMapComplete)));
 
 			Background.setLoading(() => {
@@ -237,7 +248,10 @@ class MapRenderer {
 		const gl = Renderer.getContext();
 		EntityManager.free();
 		Damage.free(gl);
+		// the map's own effects come back (the client keeps them through a teleport)
+		Effects.relaunch();
 		EffectManager.free(gl);
+		SignboardManager.free();
 		JoystickUI.onRestore();
 
 		// Basic TP
@@ -287,6 +301,7 @@ class MapRenderer {
 		Damage.free(gl);
 		EffectManager.free(gl);
 		SignboardManager.free();
+		Sky.free(gl);
 		SoundManager.stop();
 		BGM.stop();
 
@@ -309,10 +324,19 @@ class MapRenderer {
 	 * @param {object} gl context
 	 */
 	static onRender(tick, gl) {
-		PostProcess.prepare(gl);
+		const perfOn = PerfProbe.enabled;
+		let perfT0 = perfOn ? performance.now() : 0;
 
 		const fog = MapRenderer.fog;
 		fog.use = MapPreferences.fog;
+		Sky.applyClearColor(gl, fog);
+
+		PostProcess.prepare(gl);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_CLEAR_PREPARE, perfT0);
+			perfT0 = performance.now();
+		}
+
 		const light = MapRenderer.light;
 
 		let x, y;
@@ -324,6 +348,10 @@ class MapRenderer {
 
 		// Update camera
 		Camera.update(tick);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_CAMERA, perfT0);
+			perfT0 = performance.now();
+		}
 
 		const modelView = Camera.modelView;
 		const projection = Camera.projection;
@@ -331,9 +359,17 @@ class MapRenderer {
 
 		// Render Ground
 		Ground.render(gl, modelView, projection, normalMat, fog, light);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_GROUND, perfT0);
+			perfT0 = performance.now();
+		}
 
 		// Spam map effects
 		Effects.spam(Session.Entity.position, tick);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_EFFECTS_SPAM, perfT0);
+			perfT0 = performance.now();
+		}
 
 		if (Mouse.intersect && Altitude.intersect(modelView, projection, _pos)) {
 			x = _pos[0];
@@ -355,8 +391,11 @@ class MapRenderer {
 						GridSelector.render(gl, modelView, projection, fog, cell.x, cell.y);
 					});
 				}
-				GridSelector.render(gl, modelView, projection, fog, x, y);
 			}
+			// The input sets the ground cursor's cell, drawn only on a walkable one
+			_gridCursor.x = x;
+			_gridCursor.y = y;
+			_gridCursor.shown = !!isWalkable;
 
 			// NO walk cursor
 			// TODO: Know the packet version for this feature
@@ -370,61 +409,171 @@ class MapRenderer {
 			}
 		}
 
-		// Display zone effects and entities
-		Sky.render(gl, modelView, projection, fog, tick);
+		// The client keeps drawing the cursor at the last cell it set, with the mouse over the interface too
+		// (the ground overlay is drawn each frame)
+		if (_gridCursor.shown) {
+			GridSelector.render(gl, modelView, projection, fog, _gridCursor.x, _gridCursor.y);
+		}
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_PICK_GROUND, perfT0);
+			perfT0 = performance.now();
+		}
 
+		// Display zone effects and entities
 		OccluderFade.beginFrame(gl, modelView, tick);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_OCCLUDER, perfT0);
+			perfT0 = performance.now();
+		}
 		Models.render(gl, modelView, projection, normalMat, fog, light);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_MODELS, perfT0);
+			perfT0 = performance.now();
+		}
 		AnimatedModels.render(gl, modelView, projection, normalMat, fog, light, tick);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_ANIM_MODELS, perfT0);
+			perfT0 = performance.now();
+		}
 		// Entities out of the view area, decided once for both the GR2 and the entity passes
 		EntityManager.cull();
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_ENTITY_CULL, perfT0);
+			perfT0 = performance.now();
+		}
 
 		// GR2 mobs render here with the opaque world models, before EntityManager.render below
 		// -- hence the 1-frame lag documented in GR2ModelRenderer.render (syncFromEntity reads the
 		// entity pose one frame stale). Ordering is intentional (opaque geometry pass).
 		GR2ModelRenderer.render(gl, modelView, projection, normalMat, fog, light, tick);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_GR2, perfT0);
+			perfT0 = performance.now();
+		}
 
 		// Render transparent elements before ground
 		ScreenEffectManager.render(gl, modelView, projection, fog, tick, true);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_SCREEN_FX_BEFORE, perfT0);
+			perfT0 = performance.now();
+		}
 
 		EffectManager.render(gl, modelView, projection, fog, tick, true);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_EFFECTS_BEFORE, perfT0);
+			perfT0 = performance.now();
+		}
 
 		//Render Entities (no effects)
 		EntityManager.render(gl, modelView, projection, fog, false);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_ENTITIES, perfT0);
+			perfT0 = performance.now();
+		}
+
+		// The models' alpha queue (TGA/PNG textures), after the sprites as the client draws it, in two passes on a
+		// map whose RSW flag says so (Renderer/Map/ModelAlpha.js)
+		const twoPass = MapRenderer.renderFlag === 1;
+		// one queue for the static and the animated models, sorted far to near (queue_018C)
+		_alphaQueue.length = 0;
+		Models.collectAlpha(gl, modelView, projection, normalMat, fog, light, _alphaQueue);
+		AnimatedModels.collectAlpha(gl, modelView, projection, normalMat, fog, light, _alphaQueue);
+		drawSortedAlphaQueue(gl, twoPass, _alphaQueue);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_MODELS_ALPHA, perfT0);
+			perfT0 = performance.now();
+		}
 
 		// Rendering water (after sprites, billboard projection pushes it to back)
 		Water.render(gl, modelView, projection, fog, light, tick);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_WATER, perfT0);
+			perfT0 = performance.now();
+		}
 
 		// Third person see-through: translucent part of the models blocking
 		// the player, drawn over the entities so they stay visible through it
 		Models.renderFaded(gl, modelView, projection, normalMat, fog, light);
 		AnimatedModels.renderFaded(gl, modelView, projection, normalMat, fog, light);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_MODELS_FADED, perfT0);
+			perfT0 = performance.now();
+		}
 
 		EffectManager.render(gl, modelView, projection, fog, tick, false);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_EFFECTS_AFTER, perfT0);
+			perfT0 = performance.now();
+		}
+		// the converted effects' queues the client draws after the actors' sprites (RagEffectRenderer)
+		RagEffectRenderer.flushLate(gl);
+		RagEffectRenderer.flushOverUI(gl);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_RAG_FLUSH_LATE, perfT0);
+			perfT0 = performance.now();
+		}
 		EntityManager.render(gl, modelView, projection, fog, true);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_EFFECT_ENTITIES, perfT0);
+			perfT0 = performance.now();
+		}
 
 		Damage.render(gl, modelView, projection, fog, tick);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_DAMAGE, perfT0);
+			perfT0 = performance.now();
+		}
 
 		// Render signboards
 		SignboardManager.render(gl, modelView, projection);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_SIGNBOARDS, perfT0);
+			perfT0 = performance.now();
+		}
+
+		// Map sky clouds and stars (depth-tested against world geometry, before screen effects)
+		Sky.render(gl, modelView, projection, fog, tick);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_SKY, perfT0);
+			perfT0 = performance.now();
+		}
 
 		// Screen overlayed Effects
 		ScreenEffectManager.render(gl, modelView, projection, fog, tick);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_SCREEN_FX_AFTER, perfT0);
+			perfT0 = performance.now();
+		}
 
 		// Play sounds
 		Sounds.render(Session.Entity.position, tick);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_SOUNDS, perfT0);
+			perfT0 = performance.now();
+		}
 
 		// Find entity over the cursor
 		if (Mouse.intersect) {
 			const entity = EntityManager.intersect();
 			EntityManager.setOverEntity(entity);
 		}
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_ENTITY_PICK, perfT0);
+			perfT0 = performance.now();
+		}
 
 		// Clean up
 		MemoryManager.clean(gl, tick);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_MEMORY_CLEAN, perfT0);
+			perfT0 = performance.now();
+		}
 
 		// Finalize frame with post-processing effects
 		PostProcess.render(gl);
+		if (perfOn) {
+			PerfProbe.endPhase(PerfProbe.PHASE.MAP_POST_PROCESS, perfT0);
+		}
 	}
 
 	/**
@@ -474,17 +623,13 @@ function onProgressUpdate(percent) {
  */
 function onWorldComplete(data) {
 	this.light = data.light;
+	this.renderFlag = data.renderFlag || 0;
 	this.water = data.water;
 	this.sounds = data.sound;
 	this.effects = data.effect;
-	this.diffuse = new Float32Array(this.light.diffuse);
-
-	// Set default env color
-	this.light.env = new Float32Array([
-		1 - (1 - this.light.diffuse[0]) * (1 - this.light.ambient[0]),
-		1 - (1 - this.light.diffuse[1]) * (1 - this.light.ambient[1]),
-		1 - (1 - this.light.diffuse[2]) * (1 - this.light.ambient[2])
-	]);
+	// The client's weather light colour (1 - (1 - fog) * (1 - color) with fog 0): white
+	// until darkening takes it down; the colour is the session's, not the map's. The map's diffuse and ambient already light the ground and models.
+	this.light.env = new Float32Array(ScreenEffectManager.weatherColor);
 
 	// Calculate light direction
 	this.light.direction = new Float32Array(3);
@@ -511,6 +656,7 @@ function onGroundComplete(data) {
 
 	this.water.mesh = data.waterMesh;
 	this.water.vertCount = data.waterVertCount;
+	this.water.ranges = data.waterRanges;
 
 	Ground.init(gl, data);
 	Water.init(gl, this.water);
@@ -527,6 +673,7 @@ function onGroundComplete(data) {
 		Sounds.add(sound);
 	});
 
+	Effects.setOrigin(data.width, data.height);
 	this.effects.forEach(effect => {
 		// Note: effects objects do not need to be centered in a cell
 		// as we apply +0.5 in the shader, we have to revert it.
@@ -583,6 +730,8 @@ function registerPostProcessModules(gl) {
 	PostProcess.register(Cartoon, gl);
 	PostProcess.register(Vibrance, gl);
 	PostProcess.register(VerticalFlip, gl);
+	PostProcess.register(RainOverlay, gl);
+	PostProcess.register(RainLightning, gl);
 	PostProcess.register(Blind, gl);
 
 	// Final Pass GPU Upsampling for Performance Mode
@@ -593,6 +742,7 @@ function registerPostProcessModules(gl) {
  * Once the map finished to load
  */
 function onMapComplete(success, error) {
+	_gridCursor.shown = false;
 	const loadId = MapRenderer._loadId;
 	const worldResource = this.currentMap.replace(/\.gat$/i, '.rsw');
 	const mapInfo = DB.getMap(worldResource);
@@ -609,10 +759,13 @@ function onMapComplete(success, error) {
 	// Apply fog to map
 	this.fog.exist = !!(mapInfo && mapInfo.fog);
 	if (this.fog.exist) {
-		this.fog.near = mapInfo.fog.near * 240;
-		this.fog.far = mapInfo.fog.far * 240;
+		// The client's linear vertex fog: from (start * 1490 + 10) to
+		// (end * 1490 + 10) of view depth, in client units, five times roBrowser's. The density is unused.
+		this.fog.near = (mapInfo.fog.near * 1490 + 10) / 5;
+		this.fog.far = (mapInfo.fog.far * 1490 + 10) / 5;
 		this.fog.factor = mapInfo.fog.factor;
 		this.fog.color.set(mapInfo.fog.color);
+		this.fog.alpha = mapInfo.fog.alpha || 0;
 	}
 
 	// Initialize renderers
@@ -620,7 +773,7 @@ function onMapComplete(success, error) {
 	const gl = Renderer.getContext();
 
 	SpriteRenderer.init(gl);
-	Sky.init(gl, worldResource);
+	Sky.init(gl, worldResource, this.fog);
 	Damage.init(gl);
 	EffectManager.init(gl);
 	ScreenEffectManager.init(gl, worldResource);

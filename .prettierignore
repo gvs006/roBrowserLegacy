@@ -33,3 +33,6 @@ docs/
 *.config.js
 webpack.config.js
 rollup.config.js
+
+# Generated from the official client by a converter
+src/Renderer/Effects/RagEffect/gen/

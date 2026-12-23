@@ -1,0 +1,51 @@
+/**
+ * @module Renderer/Effects/RagEffect/EfstActions
+ *
+ * The status side of the skill actions: OnEfstBegin, OnEfstEnd and OnEfstUpdate build the status's
+ * action (registered in Skill/EfstActions.js) and call it. The client reaches them from AM_STATUS_CHANGE's default case for a status with no
+ * case of its own, and from the player's skill-effect reapplication; HasEfstAction decides which statuses the packet handlers send on to the
+ * player (PlayerStatusChangeSent). Shadow Exceed's trail (EF_KAGEMUSYA) ends in the SHADOW_EXCEED status action's OnEfstEnd.
+ */
+
+import * as rt from './CppRuntime.js';
+import { createEfstAction, hasEfstAction, registry } from '../Skill/EfstActions.js';
+
+export { hasEfstAction };
+
+const _failed = new Set();
+
+/** CreateEfstAction, then action->method(...args): a new action each call (std::unique_ptr), none keeps state */
+function run(efstId, method, args) {
+	const action = createEfstAction(efstId);
+	if (!action) {
+		return false;
+	}
+	try {
+		action[method](...args);
+	} catch (error) {
+		// a client member the runtime lacks: reported once
+		const key = registry[efstId] + ':' + method;
+		if (!_failed.has(key)) {
+			_failed.add(key);
+			console.warn(`[EfstActions] ${key.replace(':', '::')}`, error);
+		}
+	}
+	return true;
+}
+
+/**
+ * The skill action manager: the converted code reaches it as g_skillActionMgr and its GetInstance() (registered by
+ * SkillDamage.js, the same object); its skill side is SkillActions.js's
+ */
+Object.assign(rt.g_skillActionMgr, {
+	OnEfstBegin(efstId, value1, value2, value3, actor, flag) {
+		return run(efstId, 'OnEfstBegin', [efstId, value1, value2, value3, actor, flag]);
+	},
+	OnEfstEnd(efstId, value1, value2, value3, actor) {
+		return run(efstId, 'OnEfstEnd', [efstId, value1, value2, value3, actor]);
+	},
+	OnEfstUpdate(efstId, value, value2, value3, actor) {
+		return run(efstId, 'OnEfstUpdate', [efstId, value, value2, value3, actor]);
+	},
+	HasEfstAction: hasEfstAction
+});

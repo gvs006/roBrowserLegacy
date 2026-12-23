@@ -54,7 +54,9 @@ export function setAction(actor, name, tNow) {
  */
 export function actorPose(actor, model, tNow, standbyIdx, frozenT) {
 	const anims = (model.parsed && model.parsed.animations) || [];
-	const elapsed = (tNow - actor.startT) / 1000;
+	// the client advances the motion by the seconds elapsed * 2: clips play at
+	// twice their authored speed
+	const elapsed = ((tNow - actor.startT) / 1000) * 2;
 
 	if (actor.name === 'stand') {
 		if (standbyIdx < 0) {

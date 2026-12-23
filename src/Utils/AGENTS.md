@@ -1,5 +1,12 @@
 # AGENTS.md — Shared Utilities (`src/Utils/`)
 
+## Topological snapshot
+
+- `BinaryReader.js`, `BinaryWriter.js`, `Struct.js` — binary protocols and structured reads.
+- `CodepageManager.js`, `HTMLEntity.js`, `HtmlHelper.js` — text and encoding helpers.
+- `WebGL.js`, `Texture.js`, `PathFinding.js` — rendering and map helpers.
+- `docs/Encoding.md` — byte/string contract for text decoding and GRF file processing.
+
 Instructions for shared binary, encoding, rendering, and general-purpose utilities.
 
 ## Utility Map (`src/Utils/`)
@@ -24,6 +31,7 @@ Instructions for shared binary, encoding, rendering, and general-purpose utiliti
 | `Rijndael.js`        | Project wrapper for Rijndael encryption and decryption.                                        |
 | `Struct.js`          | Defines and reads structured binary layouts.                                                   |
 | `Texture.js`         | Image and GIF texture loading and pixel processing.                                            |
+| `wasmLoader.js`      | WASM module create helper.                                                                     |
 | `WebGL.js`           | WebGL context, shader/program, texture, and capability helpers.                                |
 
 ## Invariants

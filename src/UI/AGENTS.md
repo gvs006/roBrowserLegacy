@@ -1,5 +1,14 @@
 # AGENTS.md — UI Subsystem (`src/UI/`)
 
+## Topological snapshot
+
+- `src/UI/Components/` — actual UI components such as `ChatBox`, `Inventory`, `Guild`, `SkillList`, `Storage`, `Rodex`, etc.
+- `src/UI/Elements/` — custom element wrappers used by the component tree (`<ui-button>`, `<ui-text>`, `<ui-image>`).
+- `src/UI/Managers/` — global UI orchestration and lifecycle management.
+- `docs/UIComponent_to_GUIComponent.md` — primary source for invariants and lifecycle rules.
+- `docs/GUIComponent_Version_Dedup_Factory.md` — versioned component factory rules.
+- `docs/CustomElements.md` and `docs/Scrollbar.md` — specialized UI behavior docs.
+
 The UI uses `GUIComponent`, Shadow DOM, native DOM APIs, and Custom Elements.
 
 - All 100 UI components use `GUIComponent`.
@@ -22,7 +31,7 @@ The following index groups component names by functional area; it is a navigatio
 
 | Functional area       | Components                                                                                                            |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------- |
-| Login and entry       | `Intro`, `WinList`, `WinLogin`                                                                                        |
+| Login and entry       | `Intro`, `WinList`, `WinLogin`, `WinLoginOTP`                                                                         |
 | Inventory and items   | `Inventory`, `Equipment`, `Storage`, `Bank`, `CashShop`, `CartItems`                                                  |
 | Communication         | `ChatBox`, `ChatRoom`, `ChatRoomCreate`, `WhisperBox`, `ChatBoxSettings`                                              |
 | NPC interactions      | `NpcBox`, `NpcStore`, `NpcMenu`                                                                                       |
@@ -30,7 +39,7 @@ The following index groups component names by functional area; it is a navigatio
 | Game systems          | `Quest`, `Mail`, `Rodex`, `Trade`, `Vending`, `VendingShop`, `VendingReport`                                          |
 | Crafting and upgrades | `Refine`, `RefineWeaponSelection`, `Enchant`, `EnchantGrade`, `ItemCompare`, `ItemReform`, `LaphineSys`, `LaphineUpg` |
 | Social                | `Clan`, `Guild`, `PartyFriends`, `EntityRoom`                                                                         |
-| Navigation            | `MiniMap`, `WorldMap`, `Navigation`, `MapName`                                                                        |
+| Navigation            | `MiniMap`, `WorldMap`, `Navigation`, `PrivateAirship`, `MapName`                                                      |
 | Asset viewers         | `GrfViewer`, `ModelViewer`, `StrViewer`, `EffectViewer`, `GrannyModelViewer`                                          |
 | Character information | `BasicInfo`, `WinStats`, `StatusIcons`, `Sense`                                                                       |
 | Hotkeys               | `ShortCut`, `ShortCuts`, `ShortCutOption`                                                                             |
@@ -87,9 +96,21 @@ Before modifying or creating UI components, read the applicable reference guides
 - `Common.css` — Shared baseline styles injected into both document head and each component's Shadow DOM.
 - `CursorManager.js`, `Scrollbar.js`, `Background.js`, `TouchDrag.js`, `ClampToViewport.js`, `WhenDrawn.js`.
 
+### GUI Modules (`src/UI/GUI/`)
+
+Low-level UI building blocks shared by components across versions. These modules are imported by `GUIComponent` subclasses and by `UI/Elements/` custom elements.
+
+- `GUIDeps.js` — Lazy dependency resolver for heavy modules (`Cursor`, `Client`, `Renderer`, `EntityManager`, `ScrollBar`). Provides `ensureDeps()` and getters (`getCursor`, `getClient`, `getRenderer`, `getEntityManager`, `getScrollBar`) so viewer bundles stay lightweight.
+- `DataAttrs.js` — `processDataAttrs(node, opts)` and `processAllDataAttrs(component, deferImages)`. Reads legacy `data-*` attributes (`data-background`, `data-hover`, `data-down`, `data-active`, `data-text`, `data-preload`) on DOM nodes, loads localized text and BMP/TGA backgrounds from GRF via `Client.loadFile`, and applies state-driven background switching. Includes `parseHTML()` shim for `UIComponent.parseHTML` compatibility.
+- `Draggable.js` — `attachDraggable(component, handle)`. Implements window drag behavior with screen-edge magnet, window-to-window snap cache, grid snap, and opacity fade during drag. Exposes `component._isDraggable`.
+- `MouseMode.js` — `MouseMode` enum (`CROSS`, `STOP`, `FREEZE`) and `DENIED_SELECTOR`. `setupShadowCursorEvents(component)` switches the custom cursor over clickable elements inside a shadow root. `setupMouseMode(component)` blocks scene intersection while the mouse is over `STOP`/`FREEZE` UI, handles focus on mousedown, and stop-immediate-propagation on touch.
+- `NoCursorFallback.js` — `supportsStyleQueries()`, `syncNoCursorStyles()`, `addNoCursorFallback(shadow)`, `trackNoCursorStyle(style)`, `untrackNoCursorStyle(style)`. Hides the native cursor in shadow roots where CSS container style queries are missing, gated by `body.custom-cursor`.
+- `Scrollbars.js` — `setupScrollbars(component)`. Applies the custom `Scrollbar.js` to shadow-DOM elements with `overflow-y: auto|scroll`, with staggered initial checks and a `MutationObserver` that re-applies on visibility/class/style changes.
+- `UIProxy.js` — `createUIProxy(component)`. Builds a minimal jQuery-compatible `this.ui` proxy (`css`, `offset`, `position`, `show`/`hide`/`toggle`, `find`, `detach`, `appendTo`, `trigger`, etc.) so `UIManager` and legacy `UIComponent.focus()` can interoperate during the GUIComponent transition.
+
 ### Component Categories (`src/UI/Components/`, 100 directories)
 
-- **Entry & Auth:** `Intro`, `WinList`, `WinLogin`, `CharCreate`, `CharSelect`, `PincodeWindow`.
+- **Entry & Auth:** `Intro`, `WinList`, `WinLogin`, `WinLoginOTP`, `CharCreate`, `CharSelect`, `PincodeWindow`.
 - **Character & Status:** `BasicInfo`, `WinStats`, `StatusIcons`, `Sense`.
 - **Items & Storage:** `Inventory`, `Equipment`, `SwitchEquip`, `PlayerViewEquip`, `Storage`, `Bank`, `CashShop`, `CashShopIcon`, `CartItems`, `ChangeCart`, `CartDecoration`, `CardIllustration`, `ItemInfo`, `ItemObtain`, `ItemPreview`, `ItemSelection`, `ItemCompare`.
 - **Crafting & Upgrade:** `Refine`, `RefineWeaponSelection`, `Enchant`, `EnchantGrade`, `ItemReform`, `LaphineSys`, `LaphineUpg`, `MakeArrowSelection`, `MakeItemSelection`, `MakeReadBook`.
@@ -97,6 +118,6 @@ Before modifying or creating UI components, read the applicable reference guides
 - **Communication:** `ChatBox`, `ChatBoxSettings`, `ChatRoom`, `ChatRoomCreate`, `WhisperBox`, `Emoticons`, `Announce`.
 - **NPC, Quests & Commerce:** `NpcBox`, `NpcStore`, `NpcMenu`, `Quest`, `Trade`, `Vending`, `VendingShop`, `VendingReport`, `Mail`, `Rodex`, `RodexIcon`, `Roulette`, `SlotMachine`.
 - **Social & Companions:** `PartyFriends`, `Guild`, `Clan`, `EntityRoom`, `HomunInformations`, `MercenaryInformations`, `PetInformations`, `PetEvolution`.
-- **Navigation:** `MiniMap`, `WorldMap`, `Navigation`, `MapName`.
+- **Navigation:** `MiniMap`, `WorldMap`, `Navigation` (Navi map routing, map path worker, route state), `NavigationRouteState.js` (module-scoped route snapshot shared with WorldMap), `PathFindingWorker.js` (same-map walk and portal paths), `MapPathFinder.js` (map-level route graph), `WorldMapMonsterTooltip.js` (monster detail and level badges), `WorldMapServiceOverlay.js` (Kafra and airship overlays), `PrivateAirship` (payment window for the Navigation window's airship Move button), `MapName`.
 - **System, Settings & Overlays:** `GraphicsOption`, `SoundOption`, `FPS`, `Escape`, `Error`, `WinPopup`, `WinPrompt`, `Captcha`, `CheckAttendance`, `Reputation`, `PvPCount`, `PvPTimer`, `PCGoldTimer`, `ContextMenu`, `EntitySignboard`, `JoystickUI`, `MobileUI`.
 - **Asset Viewers:** `GrfViewer`, `ModelViewer`, `StrViewer`, `EffectViewer`, `GrannyModelViewer`.

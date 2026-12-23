@@ -17,10 +17,10 @@
 import _vertexShader from './Level99Bubble.vs?raw';
 import _fragmentShader from './Level99Bubble.fs?raw';
 import WebGL from 'Utils/WebGL.js';
-import Client from 'Core/Client.js';
 import Camera from 'Renderer/Camera.js';
 import Altitude from 'Renderer/Map/Altitude.js';
 import SpriteRenderer from 'Renderer/SpriteRenderer.js';
+import EffectTextureCache from 'Renderer/Effects/EffectTextureCache.js';
 
 const DEG_TO_RAD = Math.PI / 180;
 const GAME_TO_WORLD = 0.1 * 2.2;
@@ -145,7 +145,7 @@ function createAnchor(isGhost, seedMaxUnits) {
  * @param {number} flag1 - tint selector (0 white, 1 blue, 11 ghost)
  */
 class Level99Bubble {
-	constructor(position, textureName, tick, flag1) {
+	constructor(position, textureName, tick, flag1, options = {}) {
 		this.position = position;
 		this.textureName = textureName || 'whitelight.tga';
 		this.tick = tick || 0;
@@ -156,14 +156,21 @@ class Level99Bubble {
 		const isGhost = this.flag1 === 11 || this.flag1 === 3;
 
 		// Reference values in robrowser units
-		this.baseRadius = this.flag1 === 1 ? REF_RADIUS : isGhost ? 3.2 : 0.8;
+		this.baseRadius =
+			typeof options.baseRadius === 'number'
+				? options.baseRadius
+				: this.flag1 === 1
+					? REF_RADIUS
+					: isGhost
+						? 3.2
+						: 0.8;
 		this.fallSpeed = isGhost ? 0.6 : REF_SPEED; // v per frame in robrowser units
 		this.seedMax = isGhost ? debugConfig.ghostSeedMax : debugConfig.seedMax;
 		this.resetY = isGhost ? -debugConfig.ghostSeedMax : REF_RESET_Y;
 		this.driftK = REF_DRIFT_K; // Jitter amplitude
 		this.color = pickColor(this.flag1);
 		this.isGhost = isGhost;
-		this.passCount = this.flag1 === 1 ? 2 : 1;
+		this.passCount = typeof options.passCount === 'number' ? options.passCount : this.flag1 === 1 ? 2 : 1;
 
 		// Initialize columns (emitters)
 		this.columns = [];
@@ -202,16 +209,20 @@ class Level99Bubble {
 	}
 
 	init(gl) {
-		Client.loadFile(`data/texture/effect/${this.textureName}`, buffer => {
-			WebGL.texture(gl, buffer, texture => {
-				this.texture = texture;
+		this._freed = false;
+		EffectTextureCache.getTexture(gl, `data/texture/effect/${this.textureName}`, texture => {
+			if (this._freed) {
+				return;
+			}
+			this.texture = texture;
 
-				this.ready = true;
-			});
+			this.ready = true;
 		});
 	}
 
 	free(gl) {
+		this._freed = true;
+		this.texture = null;
 		this.ready = false;
 	}
 
