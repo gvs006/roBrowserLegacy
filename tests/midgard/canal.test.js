@@ -121,6 +121,22 @@ it('avisa e fecha tela desconhecida com o token recebido', () => {
 	expect([...saida.at(-1)]).toEqual([241,12,12,0,1,3,0,0,120,86,52,18]);
 });
 
+it('aguarda cinco segundos pela renovação e descarta a ação guardada se vencer', () => {
+	iniciar();
+	avancar(270000);
+	canal.enviarAcao(2);
+	avancar(4999);
+	expect(api.aoResposta).not.toHaveBeenCalled();
+	avancar(1);
+	expect(api.aoResposta).toHaveBeenCalledWith(expect.objectContaining({
+		texto:'A tela venceu e não reabriu. Feche e abra de novo.'
+	}));
+	expect(canal.enviarAcao(5).erro).toBeTruthy();
+	abrir(43);
+	avancar(600);
+	expect(ops()).toEqual([1,6,4]);
+});
+
 it('renova sem reconstruir a tela e usa a nova seq e token', () => {
 	iniciar();
 	canal.enviarAcao(1);

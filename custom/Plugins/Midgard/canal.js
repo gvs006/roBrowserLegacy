@@ -47,24 +47,32 @@ export function criarCanal({
 	function falha(texto) {
 		fila.length = 0;
 		encerrarEspera();
+		tela?.api.aoEspera?.(false);
 		tela?.api.aoResposta?.({ status: 1, texto, local: true });
 		return { erro: texto };
 	}
 
 	function esperar(item) {
 		pendente = { ...item, envio: agora() };
-		timerEspera = agendar(() => {
-			if (tela.api.renova && !visivel() && agora() - tela.inicio >= 270000) {
-				encerrarEspera();
-				return;
-			}
-			falha('Sem resposta do servidor.');
-		}, 3000);
+		timerEspera = agendar(
+			() => {
+				if (tela.api.renova && !visivel() && agora() - tela.inicio >= 270000) {
+					encerrarEspera();
+					return;
+				}
+				if (item.renovar) tela.vencida = true;
+				falha(
+					item.renovar ? 'A tela venceu e não reabriu. Feche e abra de novo.' : 'Sem resposta do servidor.'
+				);
+			},
+			item.renovar ? 5000 : 3000
+		);
 	}
 
 	// Um só relógio para todos os envios. Controle pode passar à frente de uma ação em espera.
 	function processar() {
 		cancelar(timerEnvio);
+		tela?.api.aoEspera?.(!!pendente || fila.length > 0);
 		const item = controle[0] ?? (pronto && !pendente && fila[0]);
 		if (!item) return;
 		const atraso = Math.max(ultimo + 300, item.aPartir ?? -Infinity) - agora();
@@ -121,7 +129,7 @@ export function criarCanal({
 	}
 
 	function renovar() {
-		if (!visivel() || !tela?.api.renova || pendente?.renovar || fila.some(i => i.renovar)) return;
+		if (!visivel() || !tela?.api.renova || tela.vencida || pendente?.renovar || fila.some(i => i.renovar)) return;
 		fila.unshift({ renovar: true });
 		processar();
 	}
@@ -157,6 +165,7 @@ export function criarCanal({
 		if (!tela || p.token !== tela.token) return;
 		const metodo = { [OP.RESPOSTA]: 'aoResposta', [OP.LISTA]: 'aoLista', [OP.VALORES]: 'aoValores' }[p.op];
 		if (!metodo) return;
+		if (p.op === OP.LISTA && tela.api.aceitaLista && !tela.api.aceitaLista(p)) return;
 		const item = pendente;
 		// Como na DLL, uma lista ou atualização do token ativo também libera a espera.
 		if (!item?.renovar) {
@@ -177,10 +186,25 @@ export function criarCanal({
 	function enviarAcao(id, inteiros = [], textos = []) {
 		if (!pronto) return { erro: 'Canal fechado: sem resposta do servidor ao HELLO.' };
 		if (!tela) return { erro: 'Nenhuma tela aberta.' };
+		if (tela.vencida) return { erro: 'A tela venceu e não reabriu. Feche e abra de novo.' };
 		const teste = codec.acao(tela.seq + 1, tela.token, id, inteiros, textos);
 		if (teste.erro) return { erro: 'Não enviado: ' + teste.erro };
 		const leitura = new Set(tela.api.acoesDeLeitura).has(id);
+		// Uma promoção pode disparar MEUS enquanto o Atualizar já tem essa leitura na fila.
+		if (
+			leitura &&
+			!textos.length &&
+			fila.some(
+				i =>
+					i.id === id &&
+					!i.textos.length &&
+					i.inteiros.length === inteiros.length &&
+					inteiros.every((n, indice) => n === i.inteiros[indice])
+			)
+		)
+			return true;
 		fila.push({ id, inteiros: [...inteiros], textos: [...textos], leitura });
+		if (tela.api.renova && agora() - tela.inicio >= 270000) renovar();
 		processar();
 		return true;
 	}
@@ -195,7 +219,12 @@ export function criarCanal({
 			if (!tela?.api.renova || agora() - tela.inicio < 270000) return;
 			// O navegador pode ter congelado inclusive o timeout de uma ação.
 			// Nunca recoloque essa ação na fila, pois ela pode ter sido efetivada.
-			if (agora() - tela.inicio >= 300000 && pendente && agora() - pendente.envio >= 3000) encerrarEspera();
+			if (
+				agora() - tela.inicio >= 300000 &&
+				pendente &&
+				agora() - pendente.envio >= (pendente.renovar ? 5000 : 3000)
+			)
+				encerrarEspera();
 			renovar();
 		},
 		registrarTela(nome, api) {

@@ -1,0 +1,65 @@
+.promo {
+	color: #0055ff;
+}
+.negativo {
+	color: #c81e1e;
+}
+.pix {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 12px;
+	align-items: center;
+}
+.pix canvas {
+	max-width: 100%;
+	height: auto;
+	border: 1px solid #cecece;
+	touch-action: pan-y;
+}
+.copiar {
+	display: grid;
+	gap: 6px;
+	flex: 1;
+	min-width: min(220px, 100%);
+	grid-template-columns: minmax(0, 1fr);
+}
+.copiar span:empty {
+	display: none;
+}
+.tabela {
+	overflow: auto;
+}
+table {
+	border-collapse: collapse;
+	width: 100%;
+}
+td,
+th {
+	border-bottom: 1px solid #cecece;
+	text-align: left;
+	padding: 4px;
+	white-space: nowrap;
+}
+td button {
+	display: flex;
+	margin: 3px;
+}
+@media (pointer: coarse), (max-width: 500px) {
+	.pix {
+		flex-direction: column;
+	}
+	.copiar {
+		width: 100%;
+		order: -1;
+	}
+	.copiar .principal {
+		order: -1;
+		min-height: 52px;
+		font-weight: bold;
+		font-size: 16px;
+	}
+	.pix canvas {
+		width: 148px;
+		image-rendering: pixelated;
+	}
+}

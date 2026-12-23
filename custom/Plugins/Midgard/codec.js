@@ -1,3 +1,5 @@
+import { lerPedidos } from './telas/doacao/pix.js';
+
 export const ID = 0x0cf0;
 export const OP = {
 	HELLO: 1,
@@ -188,6 +190,10 @@ export function lerPacote(dados) {
 					n: r.u16(),
 					registros: r.resto()
 				};
+				if (lista.lista === 4 || lista.lista === 5) {
+					const pedidos = ler(lista.registros, leitor => lerPedidos(lista, leitor));
+					if (!pedidos.erro) return { ...lista, pedidos };
+				}
 				conferir(!registrosInteiros(lista).erro || !registrosTexto(lista).erro, 'contagem da lista');
 				return lista;
 			}
